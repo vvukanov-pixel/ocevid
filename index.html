@@ -196,8 +196,11 @@ function quad(l,d){
   const t=(d*d+e*e-c*c)/(2*d),h2=e*e-t*t;if(h2<0)return null;const h=Math.sqrt(h2);
   return [[0,0],[a,0],C,[ux*t-uy*h,uy*t+ux*h]];
 }
+function objScale(){const o=obj();if(!o)return 1;const rs=[];o.rooms.forEach(r=>{if(r.izvor==='skica')r.walls.forEach(w=>{if(!w.est&&w.sk>0)rs.push(w.len/w.sk)})});if(!rs.length)return 1;rs.sort((a,b)=>a-b);return rs[rs.length>>1]}
+const roomK=r=>r.izvor==='skica'?objScale():1;
+const partial=r=>r.izvor==='skica'&&r.walls.some(w=>w.est);
 function localPts(r){
-  const w=r.walls;
+  const k=roomK(r),pt=partial(r),w=r.walls.map(q=>pt?{...q,len:(q.sk!=null?q.sk:q.len/k)*k}:q);
   if(r.diag&&w.length===4){const q=quad(w.map(x=>x.len),r.diag);if(q)return{pts:q,err:0,quad:true,dir:3};}
   let x=0,y=0,d=0;const p=[[0,0]];
   w.forEach((s,i)=>{if(i>0)d=s.t==='L'?(d+3)%4:(d+1)%4;x+=DV[d][0]*s.len;y+=DV[d][1]*s.len;p.push([x,y]);});
@@ -206,7 +209,7 @@ function localPts(r){
 const rotV=(v,k)=>{let[x,y]=v;for(let i=0;i<k;i++)[x,y]=[-y,x];return[x,y]};
 function geo(r){
   const L=localPts(r);let P=L.pts.slice();if(L.quad)P.push(P[0]);
-  const k=(r.rot||0)%4;P=P.map(p=>{const q=rotV(p,k);return[q[0]+r.x,q[1]+r.y]});
+  const k=(r.rot||0)%4,sc=roomK(r);P=P.map(p=>{const q=rotV(p,k);return[q[0]+r.x*sc,q[1]+r.y*sc]});
   const closed=r.closed&&r.walls.length>=3;
   return{P,L,closed,poly:closed?P.slice(0,-1):null};
 }
@@ -283,11 +286,12 @@ function planSVG(o,W,H,pr){
       let ang=Math.atan2(dy,dx)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
       const tp=[(a[0]+b[0])/2+n[0]*13*K,(a[1]+b[1])/2+n[1]*13*K];
       if(est&&!pr){const bw=Math.min(48,Math.max(20,len-8)),bh=20;s+=`<g transform="rotate(${r1(ang)} ${r1(tp[0])} ${r1(tp[1])})"><rect x="${r1(tp[0]-bw/2)}" y="${r1(tp[1]-bh/2)}" width="${r1(bw)}" height="${bh}" rx="4" fill="${C.bg}" stroke="${sel?C.red:C.mute}" stroke-width="${sel?2.5:1.2}"/>${sel?`<text x="${r1(tp[0])}" y="${r1(tp[1])}" font-size="14" font-weight="700" fill="${C.red}" text-anchor="middle" dominant-baseline="middle">?</text>`:''}</g>`}
+      else if(!pr&&partial(r)){const bw=Math.min(52,Math.max(30,len-8)),bh=20;s+=`<g transform="rotate(${r1(ang)} ${r1(tp[0])} ${r1(tp[1])})"><rect x="${r1(tp[0]-bw/2)}" y="${r1(tp[1]-bh/2)}" width="${r1(bw)}" height="${bh}" rx="4" fill="${C.bg}" stroke="${C.ink}" stroke-width="1.5"/><text x="${r1(tp[0])}" y="${r1(tp[1])}" font-size="13" font-weight="700" fill="${C.ink}" text-anchor="middle" dominant-baseline="middle">${f2(r.walls[i].len)}</text></g>`}
       else if(!est&&len>22*K)s+=`<text x="${r1(tp[0])}" y="${r1(tp[1])}" transform="rotate(${r1(ang)} ${r1(tp[0])} ${r1(tp[1])})" font-size="${fs}" font-weight="600" fill="${sel||last?C.red:C.ink}" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="${C.bg}" stroke-width="${4*K}">${f2(r.walls[i].len)}</text>`;
       if(!pr)s+=`<line data-r="${r.id}" data-w="${i}" x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}" stroke="transparent" stroke-width="24" style="cursor:pointer"/>`;
     }
     if(r.diag&&g.closed&&g.L.quad)s+=`<line x1="${r1(sp[0][0])}" y1="${r1(sp[0][1])}" x2="${r1(sp[2][0])}" y2="${r1(sp[2][1])}" stroke="${C.mute}" stroke-width="${1*K}" stroke-dasharray="5 4"/>`;
-    if(poly){const c=calc(r),ce=X(centroid(g.poly));s+=`<text x="${r1(ce[0])}" y="${r1(ce[1]-8*K)}" font-size="${15*K}" font-weight="600" fill="${C.ink}" text-anchor="middle">${esc(r.name)}</text><text x="${r1(ce[0])}" y="${r1(ce[1]+11*K)}" font-size="${13*K}" fill="${C.mute}" text-anchor="middle">${c.un?'nije izmjereno':f2(c.A)+' m²'}${!c.un&&r.h?` · h ${f2(r.h)}${r.h2?'–'+f2(r.h2):''}`:''}</text>`}
+    if(poly){const c=calc(r),ce=X(centroid(g.poly));s+=`<text x="${r1(ce[0])}" y="${r1(ce[1]-8*K)}" font-size="${15*K}" font-weight="600" fill="${C.ink}" text-anchor="middle">${esc(r.name)}</text><text x="${r1(ce[0])}" y="${r1(ce[1]+11*K)}" font-size="${13*K}" fill="${C.mute}" text-anchor="middle">${c.un?r.walls.filter(w=>!w.est).length+'/'+r.walls.length+' zidova':f2(c.A)+' m²'}${!c.un&&r.h?` · h ${f2(r.h)}${r.h2?'–'+f2(r.h2):''}`:''}</text>`}
     else s+=`<text x="${r1(sp[0][0])}" y="${r1(sp[0][1]-16*K)}" font-size="${15*K}" font-weight="600" fill="${isAct?C.red:C.ink}">${esc(r.name)}</text>`;
     if(isAct||(!g.closed&&!pr))s+=`<circle cx="${r1(sp[0][0])}" cy="${r1(sp[0][1])}" r="${6*K}" fill="${C.red}"/>`;
   }
@@ -696,7 +700,7 @@ function applyImport(){
   if(o.sample){o={id:nid(),naziv:'Novi objekt',adresa:'',kc:'',predmet:'',datum:today(),napomena:'',rooms:[]};S.objekti.unshift(o);S.cur=o.id}
   let off=0;if(o.rooms.length){let mx=0;o.rooms.forEach(q=>geo(q).P.forEach(p=>{mx=Math.max(mx,p[0])}));off=mx+1}
   const mnx=Math.min(...IMP.rooms.map(r=>r.start[0]/r.ppm)),mny=Math.min(...IMP.rooms.map(r=>r.start[1]/r.ppm));
-  IMP.rooms.forEach(r=>o.rooms.push({id:nid(),name:r.name.slice(0,60),kat:r.kat,walls:r.walls.map(w=>({...w})),diag:null,h:0,h2:null,ops:[],closed:true,rot:0,x:Math.round((r.start[0]/r.ppm-mnx+off)*20)/20,y:Math.round((r.start[1]/r.ppm-mny)*20)/20,izvor:'skica'}));
+  IMP.rooms.forEach(r=>o.rooms.push({id:nid(),name:r.name.slice(0,60),kat:r.kat,walls:r.walls.map(w=>({...w,sk:w.len})),diag:null,h:0,h2:null,ops:[],closed:true,rot:0,x:Math.round((r.start[0]/r.ppm-mnx+off/objScale())*1000)/1000,y:Math.round((r.start[1]/r.ppm-mny)*1000)/1000,izvor:'skica'}));
   const n=IMP.rooms.length;IMP.rooms=[];IMP.shape=null;IMP.lines=[];IMP.tool='pen';IMP.pts=[];
   $('#imp').hidden=true;Object.assign(U,{view:'skica',mode:'idle',room:null,sel:null});
   ask(`Prebačeno prostorija: ${n}. Na svakom zidu je prazna kućica za mjeru. Dodirni zid od kojeg počinješ mjeriti, a dalje ide u smjeru kazaljke na satu.`,[['U redu',()=>{}]],true);
@@ -789,7 +793,7 @@ plan.addEventListener('pointerdown',e=>{
 plan.addEventListener('pointermove',e=>{
   if(!DRAG||!DRAG.can||!FIT)return;const dx=e.clientX-DRAG.sx,dy=e.clientY-DRAG.sy;
   if(!DRAG.moved&&Math.hypot(dx,dy)<8)return;DRAG.moved=true;const r=rById(DRAG.id);if(!r)return;
-  r.x=Math.round((DRAG.rx+dx/FIT.sc)*20)/20;r.y=Math.round((DRAG.ry+dy/FIT.sc)*20)/20;drawPlan();
+  const k=roomK(r);r.x=Math.round((DRAG.rx+dx/FIT.sc/k)*1000)/1000;r.y=Math.round((DRAG.ry+dy/FIT.sc/k)*1000)/1000;drawPlan();
 });
 const endDrag=()=>{
   if(!DRAG)return;const d=DRAG;DRAG=null;
@@ -815,6 +819,8 @@ try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&Array.isArray(j.o
 if(!S.objekti.length){const n=emptyObj();S.objekti=[n,sample()];S.cur=n.id}
 else if(S.objekti.length===1&&S.objekti[0].sample){const n=emptyObj();S.objekti.unshift(n);S.cur=n.id}
 if(!S.objekti.find(q=>q.id===S.cur))S.cur=S.objekti[0].id;
+S.objekti.forEach(o=>o.rooms.forEach(r=>{if(r.izvor!=='skica')return;r.walls.forEach(w=>{if(w.sk==null&&w.est)w.sk=w.len});
+  if(r.walls.length===4)r.walls.forEach((w,i)=>{if(w.sk==null){const op=r.walls[(i+2)%4];if(op.sk!=null)w.sk=op.sk}})}));
 render();initFB();
 }
 </script>
