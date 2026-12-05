@@ -331,7 +331,7 @@ function panelHTML(){
   }
   else if(m==='verify'&&r){
     const w=r.walls[U.vw],left=r.walls.filter(q=>q.est).length;
-    if(!U.ask&&w)h+=measBlock(`${esc(r.name)} · zid ${U.vw+1} od ${r.walls.length}`,`Okini DISTO za crveni zid. Zatim ide sljedeći zid u smjeru kazaljke na satu. Preostalo zidova: ${left}. Drugi zid možeš odabrati dodirom na skici.`)+'<div class="btns"><button class="b" data-a="vskip">Preskoči zid</button><button class="b" data-a="stop">Prekini</button></div>';
+    if(!U.ask&&w)h+=measBlock(`${esc(r.name)} · zid ${U.vw+1} od ${r.walls.length}`,`Okini DISTO za crveni zid. Zatim ide sljedeći zid u smjeru kazaljke na satu. Preostalo zidova: ${left}. Drugi zid možeš odabrati dodirom na skici.`)+`<div class="btns"><button class="b pri" data-a="vop">+ Otvor na zidu ${U.vw+1}</button><button class="b" data-a="vskip">Preskoči zid</button><button class="b" data-a="stop">Prekini</button></div>${r.ops.filter(q=>q.wall===U.vw).map(q=>`<div class="small">${OT[q.type]} ${Math.round(q.w*100)}×${Math.round(q.h*100)} · od kuta ${f2(q.off)} m</div>`).join('')}`;
   }
   else if(m==='rewall'&&r&&U.sel){if(!U.ask)h+=measBlock(`${esc(r.name)} · zid ${U.sel.wall+1}`,`Nova mjera. Sada ${f2(r.walls[U.sel.wall].len)} m.`)+'<div class="btns"><button class="b" data-a="cancel">Odustani</button></div>'}
   else if(m==='opt'&&r){
@@ -408,7 +408,7 @@ function startOp(r,w,prev){U.prev=prev||(U.mode==='wall'?'wall':'idle');U.room=r
 function back(){U.mode=U.prev||'idle';U.op=null;U.prev=null}
 function finishOp(r){
   const op=U.op,v=op.vals,wl=r.walls[op.wall].len;
-  if(v.off+v.w>wl+0.02){ask(`Otvor izlazi izvan zida: ${f2(v.off)} + ${f2(v.w)} je više od ${f2(wl)} m.`,[['Izmjeri otvor ponovno',()=>{op.i=0;op.vals={};U.mode='opf'}],['Odustani',()=>back()]]);return}
+  if(!r.walls[op.wall].est&&v.off+v.w>wl+0.02){ask(`Otvor izlazi izvan zida: ${f2(v.off)} + ${f2(v.w)} je više od ${f2(wl)} m.`,[['Izmjeri otvor ponovno',()=>{op.i=0;op.vals={};U.mode='opf'}],['Odustani',()=>back()]]);return}
   r.ops.push({id:nid(),wall:op.wall,type:op.type,off:v.off,w:v.w,h:v.h,par:v.par||0});
   toast(`${OT[op.type]} dodan na zid ${op.wall+1}`);back();
 }
@@ -429,6 +429,7 @@ function act(a,x){
     case 'cancel':U.mode='idle';U.edit=null;break;
     case 'undo':if(r&&r.walls.length){r.walls.pop();r.ops=r.ops.filter(q=>q.wall<r.walls.length);U.turn='R';touch()}break;
     case 'op':if(r)startOp(r,r.walls.length-1);break;
+    case 'vop':if(r)startOp(r,U.vw,'verify');break;
     case 'close':if(r){closeRoom(r);touch()}break;
     case 'stop':U.mode='idle';U.room=null;break;
     case 'nodiag':U.mode='wall';break;
