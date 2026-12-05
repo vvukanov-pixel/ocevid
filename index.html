@@ -528,7 +528,7 @@ async function pdf(){
 
 /* ---------- skica prstom / podloga u nacrt (bez AI) ---------- */
 // sve koordinate na platnu su u jedinicama širine platna (0..1), mjerilo ppm = jedinica po metru
-const IMP={erase:false,eraseAt:null,mode:'draw',strokes:[],cur:null,pts:[],cal:null,calPts:[],ppm:1/12,bg:null,bgR:null,shape:null,rooms:[],trPpm:null};
+const IMP={lines:[],g:0,tool:'pen',erase:false,eraseAt:null,mode:'draw',strokes:[],cur:null,pts:[],cal:null,calPts:[],ppm:1/12,bg:null,bgR:null,shape:null,rooms:[],trPpm:null};
 const cv=$('#cv'),cvw=$('#cvw'),cx=cv.getContext('2d');
 let CW=1,CH=1;
 function cvSize(){const d=window.devicePixelRatio||1;CW=cvw.clientWidth;CH=cvw.clientHeight;if(!CW)return;cv.width=CW*d;cv.height=CH*d;cx.setTransform(d,0,0,d,0,0);cvDraw()}
@@ -541,7 +541,8 @@ function cvDraw(){
   const poly=(pts,stroke,w,fill,dash)=>{if(!pts.length)return;cx.beginPath();pts.forEach((p,i)=>{const q=P(p);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])});cx.closePath();if(fill){cx.fillStyle=fill;cx.fill()}cx.setLineDash(dash||[]);cx.strokeStyle=stroke;cx.lineWidth=w;cx.stroke();cx.setLineDash([])};
   for(const r of IMP.rooms){if(r.mode!==IMP.mode)continue;poly(r.px,'#0f2f4f',2.5,'rgba(15,47,79,.08)');const c=P(centroid(r.px));cx.fillStyle='#0f2f4f';cx.font='600 15px Barlow, sans-serif';cx.textAlign='center';cx.fillText(r.name,c[0],c[1]);cx.textAlign='left'}
   cx.strokeStyle='#0f2f4f';cx.lineCap='round';cx.lineJoin='round';
-  if(IMP.mode==='draw')for(const s of IMP.strokes.concat(IMP.cur?[IMP.cur]:[])){cx.lineWidth=3;cx.beginPath();s.forEach((p,i)=>{const q=P(p);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])});cx.stroke()}
+  if(IMP.mode==='draw'){cx.lineWidth=3.5;cx.lineCap='square';for(const l of IMP.lines){const a=P(l.a),b=P(l.b);cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke()}cx.lineCap='round';
+    if(IMP.cur){cx.strokeStyle='#8aa4b8';cx.lineWidth=2;cx.beginPath();IMP.cur.forEach((p,i)=>{const q=P(p);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])});cx.stroke();cx.strokeStyle='#0f2f4f'}}
   if(IMP.mode==='trace'&&IMP.pts.length){cx.strokeStyle='#d62839';cx.lineWidth=2.5;cx.beginPath();IMP.pts.forEach((p,i)=>{const q=P(p);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])});cx.stroke();IMP.pts.forEach((p,i)=>{const q=P(p);cx.fillStyle='#d62839';cx.beginPath();cx.arc(q[0],q[1],i?5:8,0,7);cx.fill()})}
   if(IMP.calPts.length){cx.strokeStyle='#1d7a55';cx.lineWidth=3;cx.beginPath();IMP.calPts.forEach((p,i)=>{const q=P(p);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])});cx.stroke();IMP.calPts.forEach(p=>{const q=P(p);cx.fillStyle='#1d7a55';cx.beginPath();cx.arc(q[0],q[1],6,0,7);cx.fill()})}
   if(IMP.eraseAt){const q=P(IMP.eraseAt);cx.strokeStyle='#d62839';cx.lineWidth=1.5;cx.setLineDash([4,3]);cx.beginPath();cx.arc(q[0],q[1],0.022*S_,0,7);cx.stroke();cx.setLineDash([])}
@@ -572,6 +573,46 @@ function toOrtho(V,minL){
   const walls=s.map((q,i)=>({len:Math.max(0.05,Math.round(q.l/ppm*20)/20),t:i&&(q.d-s[i-1].d+4)%4===3?'L':'R',est:true,src:'procjena'}));
   return{walls,px,start:px[0]};
 }
+function projSeg(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1e-9;let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L;t=Math.max(0,Math.min(1,t));const q=[a[0]+t*dx,a[1]+t*dy];return{q,d:Math.hypot(q[0]-p[0],q[1]-p[1])}}
+function snapPt(p){let best=null,bd=0.025;for(const l of IMP.lines)for(const q of [l.a,l.b]){const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best=q}}
+  if(best)return{p:best.slice(),s:true};let bl=null;bd=0.018;for(const l of IMP.lines){const r=projSeg(p,l.a,l.b);if(r.d<bd){bd=r.d;bl=r.q}}
+  return bl?{p:bl,s:true}:{p:p.slice(),s:false}}
+function addStroke(pts){
+  if(pts.length<2)return;const V=rdp(pts,0.012),g=++IMP.g;
+  for(let i=0;i<V.length-1;i++){const dx=V[i+1][0]-V[i][0],dy=V[i+1][1]-V[i][1];if(Math.hypot(dx,dy)<0.012)continue;
+    const ax=Math.abs(dx)>Math.abs(dy)*2.5?'h':Math.abs(dy)>Math.abs(dx)*2.5?'v':null,a=snapPt(V[i]),b=snapPt(V[i+1]);
+    if(ax==='h'){const y=a.s?a.p[1]:b.s?b.p[1]:(a.p[1]+b.p[1])/2;a.p[1]=y;b.p[1]=y}
+    else if(ax==='v'){const x=a.s?a.p[0]:b.s?b.p[0]:(a.p[0]+b.p[0])/2;a.p[0]=x;b.p[0]=x}
+    if(Math.hypot(b.p[0]-a.p[0],b.p[1]-a.p[1])>0.008)IMP.lines.push({a:a.p,b:b.p,g})}
+}
+function eraseLines(p){const n=IMP.lines.length;IMP.lines=IMP.lines.filter(l=>projSeg(p,l.a,l.b).d>0.022);return n!==IMP.lines.length}
+const D8=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+function regionAt(p){
+  const RW=500,RH=Math.max(10,Math.ceil(CH/CW*RW)),c=document.createElement('canvas');c.width=RW;c.height=RH;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,RW,RH);x.strokeStyle='#000';x.lineWidth=3;x.lineCap='square';
+  for(const l of IMP.lines){x.beginPath();x.moveTo(l.a[0]*RW,l.a[1]*RW);x.lineTo(l.b[0]*RW,l.b[1]*RW);x.stroke()}
+  const d=x.getImageData(0,0,RW,RH).data,N=RW*RH,wall=i=>d[i*4]<160;
+  const sx=Math.floor(p[0]*RW),sy=Math.floor(p[1]*RW);if(sx<0||sy<0||sx>=RW||sy>=RH)return null;const s0=sy*RW+sx;if(wall(s0))return null;
+  const m=new Uint8Array(N),st=[s0];m[s0]=1;let edge=false;
+  while(st.length){const i=st.pop(),X=i%RW,Y=(i/RW)|0;if(X===0||Y===0||X===RW-1||Y===RH-1)edge=true;
+    if(X>0&&!m[i-1]&&!wall(i-1)){m[i-1]=1;st.push(i-1)}if(X<RW-1&&!m[i+1]&&!wall(i+1)){m[i+1]=1;st.push(i+1)}
+    if(Y>0&&!m[i-RW]&&!wall(i-RW)){m[i-RW]=1;st.push(i-RW)}if(Y<RH-1&&!m[i+RW]&&!wall(i+RW)){m[i+RW]=1;st.push(i+RW)}}
+  if(edge)return{open:true};
+  const inM=(a,b)=>a>=0&&b>=0&&a<RW&&b<RH&&m[b*RW+a]===1;let st0=0;while(!m[st0])st0++;
+  let X=st0%RW,Y=(st0/RW)|0;const x0=X,y0=Y,out=[[X,Y]];let bk=4;
+  for(let it=0;it<40000;it++){let mv=false;
+    for(let k=1;k<=8;k++){const di=(bk+k)%8,nx=X+D8[di][0],ny=Y+D8[di][1];if(inM(nx,ny)){const pd=(bk+k-1)%8,ex=X+D8[pd][0]-nx,ey=Y+D8[pd][1]-ny;bk=D8.findIndex(v=>v[0]===ex&&v[1]===ey);X=nx;Y=ny;mv=true;break}}
+    if(!mv||(X===x0&&Y===y0))break;out.push([X,Y])}
+  return{pts:out.map(q=>[(q[0]+0.5)/RW,(q[1]+0.5)/RW])};
+}
+function pickRoom(p){
+  if(IMP.rooms.some(r=>r.mode==='draw'&&inPoly(p,r.px))){toast('Ta prostorija je već označena');return}
+  const r=regionAt(p);if(!r){toast('Dodirni unutar prostorije, ne na crtu');return}
+  if(r.open){toast('Prostorija nije zatvorena. Spoji crte pa dodirni ponovno.');return}
+  let V=rdpLoop(r.pts,0.006);if(V.length>2&&Math.hypot(V[0][0]-V[V.length-1][0],V[0][1]-V[V.length-1][1])<0.01)V.pop();
+  const o=toOrtho(V,0.012);if(!o){toast('Oblik ove prostorije nisam razumio');return}
+  IMP.shape=o;impUI();
+}
 function eraseAt(p){const R=0.022;const out=[];for(const s of IMP.strokes){let seg=[];for(const q of s){if(Math.hypot(q[0]-p[0],q[1]-p[1])<R){if(seg.length>1)out.push(seg);seg=[]}else seg.push(q)}if(seg.length>1)out.push(seg)}IMP.strokes=out}
 function closeDrawn(){
   const all=IMP.strokes.flat();if(all.length<6){toast('Nacrtaj obod prostorije');return}
@@ -587,22 +628,23 @@ cvw.addEventListener('pointerdown',e=>{
   if(IMP.mode==='trace'){if(!IMP.bg)return;
     if(IMP.pts.length>=3&&Math.hypot(p[0]-IMP.pts[0][0],p[1]-IMP.pts[0][1])<0.03){closeTraced();return}
     IMP.pts.push(p);cvDraw();impUI();return}
-  if(IMP.erase||e.buttons===32){IMP.erasing=true;IMP.eraseAt=p;eraseAt(p);try{cvw.setPointerCapture(e.pointerId)}catch(_){}cvDraw();return}
+  if(IMP.tool==='pick'){pickRoom(p);return}
+  if(IMP.tool==='erase'||e.buttons===32){IMP.erasing=true;IMP.eraseAt=p;eraseLines(p);try{cvw.setPointerCapture(e.pointerId)}catch(_){}cvDraw();return}
   IMP.cur=[p];try{cvw.setPointerCapture(e.pointerId)}catch(_){}cvDraw();
 });
-cvw.addEventListener('pointermove',e=>{if(IMP.erasing){const p=ptOf(e);IMP.eraseAt=p;eraseAt(p);cvDraw();return}if(!IMP.cur)return;IMP.cur.push(ptOf(e));cvDraw()});
-const cvEnd=()=>{if(IMP.erasing){IMP.erasing=false;IMP.eraseAt=null;cvDraw();impUI();return}if(!IMP.cur)return;const s=IMP.cur;IMP.cur=null;if(s.length<2){cvDraw();return}IMP.strokes.push(s);
-  const f=IMP.strokes[0][0],l=s[s.length-1],len=IMP.strokes.flat().length;
-  if(len>12&&Math.hypot(f[0]-l[0],f[1]-l[1])<0.04){closeDrawn();return}cvDraw();impUI()};
+cvw.addEventListener('pointermove',e=>{if(IMP.erasing){const p=ptOf(e);IMP.eraseAt=p;eraseLines(p);cvDraw();return}if(!IMP.cur)return;IMP.cur.push(ptOf(e));cvDraw()});
+const cvEnd=()=>{if(IMP.erasing){IMP.erasing=false;IMP.eraseAt=null;cvDraw();impUI();return}if(!IMP.cur)return;const s=IMP.cur;IMP.cur=null;addStroke(s);cvDraw();impUI()};
 cvw.addEventListener('pointerup',cvEnd);cvw.addEventListener('pointercancel',cvEnd);
 function impUI(){
   const sd=$('#impside');let h=`<div class="turn" style="margin-top:0"><button data-i="mode" data-x="draw" class="${IMP.mode==='draw'?'on':''}">Crtaj prstom</button><button data-i="mode" data-x="trace" class="${IMP.mode==='trace'?'on':''}">Tlocrt ili fotka</button></div>`;
   if(IMP.shape){
-    h+=`<div class="pr">Prostorija prepoznata</div><div class="hint">Zidova: ${IMP.shape.walls.length}. Mjere su okvirne (~), DISTO ih zamijeni pravima.</div><label>Naziv<input id="inm" value="Prostorija ${IMP.rooms.length+obj().rooms.length+1}"></label><div class="chips">${NAMES.map(n=>`<button class="chip" data-i="chip" data-x="${esc(n)}">${esc(n)}</button>`).join('')}</div><label>Kategorija<select id="ikt">${Object.entries(KAT).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><div class="btns"><button class="b pri" data-i="save">Spremi prostoriju</button>${IMP.mode==='draw'?'<button class="b" data-i="fix">Ispravi crtež</button>':''}<button class="b" data-i="redo">Crtaj ispočetka</button></div>`;
+    h+=`<div class="pr">Prostorija označena</div><div class="hint">Zidova: ${IMP.shape.walls.length}. Mjere su okvirne (~), DISTO ih zamijeni pravima.</div><label>Naziv<input id="inm" value="Prostorija ${IMP.rooms.length+obj().rooms.length+1}"></label><div class="chips">${NAMES.map(n=>`<button class="chip" data-i="chip" data-x="${esc(n)}">${esc(n)}</button>`).join('')}</div><label>Kategorija<select id="ikt">${Object.entries(KAT).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><div class="btns"><button class="b pri" data-i="save">Spremi prostoriju</button><button class="b" data-i="redo">Odustani</button></div>`;
   }else if(IMP.cal){
     h+=`<div class="pr">Mjerilo podloge</div><div class="hint">Dodirni dva kraja jedne kote na tlocrtu, pa upiši njezinu duljinu.</div>${IMP.calPts.length===2?`<label>Duljina između točaka (m)<input id="ical" inputmode="decimal" placeholder="npr. 4,20"></label><div class="btns"><button class="b pri" data-i="calok">Postavi mjerilo</button></div>`:''}<div class="btns"><button class="b" data-i="calx">Odustani</button></div>`;
   }else if(IMP.mode==='draw'){
-    h+=`<p>Nacrtaj obod jedne prostorije, jednim potezom ili s više crta. Kad se vratiš na početak, oblik se sam izravna u prave kutove. Sljedeću prostoriju crtaj uz nju, kao na papiru.</p><div class="turn"><span>Alat</span><button data-i="pen" class="${IMP.erase?'':'on'}">✎ Olovka</button><button data-i="eraser" class="${IMP.erase?'on':''}">⌫ Gumica</button></div><div class="small">Gumicom prijeđi preko krivog dijela crte i nacrtaj ga ponovno.</div><div class="btns">${IMP.strokes.length?'<button class="b pri" data-i="close">Gotov oblik</button><button class="b" data-i="undo">Poništi zadnju crtu</button><button class="b dng" data-i="clr">Obriši sve</button>':''}</div>`;
+    h+=`<div class="turn" style="margin-top:4px"><button data-i="tool" data-x="pen" class="${IMP.tool==='pen'?'on':''}">✎ Crtaj</button><button data-i="tool" data-x="erase" class="${IMP.tool==='erase'?'on':''}">⌫ Gumica</button><button data-i="tool" data-x="pick" class="${IMP.tool==='pick'?'on':''}">▢ Označi prostoriju</button></div>
+<p class="hint">${IMP.tool==='pen'?'Crtaj zidove kao na papiru, cijeli stan odjednom. Svaka crta se sama izravna i spoji s crtom do sebe.':IMP.tool==='erase'?'Prijeđi preko crte koju želiš maknuti.':'Dodirni unutar svake prostorije redom i daj joj naziv.'}</p>
+<div class="btns">${IMP.lines.length?'<button class="b" data-i="undo">Poništi zadnju crtu</button><button class="b dng" data-i="clr">Obriši sve</button>':''}${IMP.lines.length>=4&&IMP.tool==='pen'?'<button class="b pri" data-i="tool" data-x="pick">Gotov crtež, označi prostorije</button>':''}</div>`;
   }else{
     if(!IMP.bg)h+=`<p>Učitaj tlocrt ili fotku papirnate skice. Postavi se u pozadinu, a ti dodirneš kutove prostorije redom.</p><label class="b filebtn">Fotka papirnate skice<input type="file" accept="image/*" capture="environment" id="fphoto"></label><label class="b filebtn">Tlocrt (slika ili PDF)<input type="file" accept="image/*,application/pdf" id="fplan"></label>`;
     else h+=`<p>Dodiruj kutove prostorije redom. Dodirni prvu (veću) točku da zatvoriš oblik.</p><div class="hint">Mjerilo: ${IMP.trPpm?'postavljeno':'nije postavljeno, mjere će biti okvirne'}.</div><div class="btns">${IMP.pts.length?'<button class="b" data-i="ptundo">Poništi točku</button>':''}<button class="b${IMP.trPpm?'':' pri'}" data-i="cal">Postavi mjerilo</button><button class="b" data-i="nobg">Druga podloga</button></div>`;
@@ -619,16 +661,14 @@ async function loadBg(f){
   }catch(e){toast('Datoteku nisam uspio otvoriti. Probaj sliku (JPG ili PNG).')}
 }
 $('#impside').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const a=b.dataset.i,x=b.dataset.x;
-  if(a==='mode'){IMP.mode=x;IMP.shape=null;IMP.pts=[];IMP.strokes=[];IMP.cal=null;IMP.calPts=[]}
+  if(a==='mode'){IMP.mode=x;IMP.shape=null;IMP.pts=[];IMP.cal=null;IMP.calPts=[]}
   else if(a==='chip'){$('#inm').value=x;$('#ikt').value=CHIPK[x]||'stambeni';return}
   else if(a==='save'){const s=IMP.shape;IMP.rooms.push({name:$('#inm').value.trim()||'Prostorija',kat:$('#ikt').value,walls:s.walls,px:s.px,start:s.start,ppm:ppmNow(),mode:IMP.mode});IMP.shape=null}
-  else if(a==='redo'){IMP.shape=null;IMP.strokes=[]}
-  else if(a==='fix'){IMP.shape=null;IMP.strokes=IMP.last||[];IMP.erase=true}
+  else if(a==='redo'){IMP.shape=null}
   else if(a==='close')closeDrawn();
-  else if(a==='undo')IMP.strokes.pop();
-  else if(a==='pen')IMP.erase=false;
-  else if(a==='eraser')IMP.erase=true;
-  else if(a==='clr'){IMP.strokes=[];IMP.erase=false}
+  else if(a==='undo'){if(IMP.lines.length){const g=IMP.lines[IMP.lines.length-1].g;IMP.lines=IMP.lines.filter(l=>l.g!==g)}}
+  else if(a==='tool')IMP.tool=x;
+  else if(a==='clr'){IMP.lines=[];IMP.rooms=IMP.rooms.filter(r=>r.mode!=='draw');IMP.tool='pen'}
   else if(a==='ptundo')IMP.pts.pop();
   else if(a==='cal'){IMP.cal=true;IMP.calPts=[]}
   else if(a==='calx'){IMP.cal=null;IMP.calPts=[]}
@@ -656,7 +696,7 @@ function applyImport(){
   let off=0;if(o.rooms.length){let mx=0;o.rooms.forEach(q=>geo(q).P.forEach(p=>{mx=Math.max(mx,p[0])}));off=mx+1}
   const mnx=Math.min(...IMP.rooms.map(r=>r.start[0]/r.ppm)),mny=Math.min(...IMP.rooms.map(r=>r.start[1]/r.ppm));
   IMP.rooms.forEach(r=>o.rooms.push({id:nid(),name:r.name.slice(0,60),kat:r.kat,walls:r.walls.map(w=>({...w})),diag:null,h:0,h2:null,ops:[],closed:true,rot:0,x:Math.round((r.start[0]/r.ppm-mnx+off)*20)/20,y:Math.round((r.start[1]/r.ppm-mny)*20)/20,izvor:'skica'}));
-  const n=IMP.rooms.length;IMP.rooms=[];IMP.shape=null;IMP.strokes=[];IMP.pts=[];
+  const n=IMP.rooms.length;IMP.rooms=[];IMP.shape=null;IMP.lines=[];IMP.tool='pen';IMP.pts=[];
   $('#imp').hidden=true;Object.assign(U,{view:'skica',mode:'idle',room:null,sel:null});
   ask(`Prebačeno prostorija: ${n}. Mjere sa skice su okvirne (crtkano). Kreni ih okidati DISTO-om?`,[['Kreni s mjerenjem',()=>startVerify(obj().rooms.find(q=>q.walls.some(w=>w.est)))],['Kasnije',()=>{}]],true);
   touch();render();
