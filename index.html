@@ -58,6 +58,18 @@ main{position:relative;overflow:hidden}
 #m{font:600 32px/1 'Barlow Semi Condensed',sans-serif;font-variant-numeric:tabular-nums;height:64px;padding:0 14px;border:2px solid var(--red);border-radius:12px;background:var(--paper);width:100%}
 #m:focus{outline:3px solid color-mix(in srgb,var(--red) 30%,transparent);outline-offset:2px}
 .unit{font-weight:600;color:var(--mute)}
+.opbox{border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0;background:var(--paper)}
+.opbox.on{border-color:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 22%,transparent)}
+.opbox.ok{border-color:var(--ok)}
+.opbox .t{font:600 18px 'Barlow Semi Condensed',sans-serif;color:var(--ink)}
+.opbox input{font:600 28px/1 'Barlow Semi Condensed',sans-serif;font-variant-numeric:tabular-nums;height:52px;padding:0 12px;border:0;border-radius:8px;background:var(--fill);width:100%}
+.opbox input:focus{outline:2px solid var(--red)}
+.d3{background:var(--paper)}
+#d3w{position:absolute;inset:0;touch-action:none}
+#d3w canvas{display:block}
+.d3bar{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.d3bar>*{pointer-events:auto}
+.d3bar .info{background:color-mix(in srgb,var(--paper) 90%,transparent);padding:8px 12px;border-radius:10px;font-size:14px}
 .b{min-height:46px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--paper);font-weight:600}
 .b.pri{background:var(--ink);color:var(--paper)}
 .b.dng{border-color:var(--red);color:var(--red)}
@@ -130,6 +142,7 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
     <div id="on"></div>
     <nav id="tabs">
       <button data-v="skica" class="on">Skica</button>
+      <button data-v="d3">3D</button>
       <button data-v="tab">Obračun</button>
       <button data-v="obj">Objekti</button>
       <button data-v="set">Postavke</button>
@@ -141,6 +154,7 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
       <div class="plan" id="plan"><div class="svgw" id="svgw"></div><div id="pl"></div><button class="fab" id="fab" type="button">✎ Nacrtaj skicu</button></div>
       <aside class="panel" id="panel" aria-live="polite"></aside>
     </section>
+    <section id="v-d3" class="view d3" hidden><div id="d3w"></div><div class="d3bar"><div class="info" id="d3i"></div><button class="b" id="d3top" type="button">Odozgo</button><button class="b" id="d3iso" type="button">Ukoso</button><button class="b" id="d3c" type="button">Strop: ne</button></div></section>
     <section id="v-tab" class="view pad" hidden></section>
     <section id="v-obj" class="view pad" hidden></section>
     <section id="v-set" class="view pad" hidden></section>
@@ -337,7 +351,11 @@ function panelHTML(){
   else if(m==='opt'&&r){
     h+=`<div class="pr">Otvor</div><div class="hint">Zid (ili ga dodirni na skici):</div><div class="chips">${r.walls.map((w,i)=>`<button class="chip${U.op.wall===i?' on':''}" data-a="opwall" data-x="${i}">Zid ${i+1} · ${f2(w.len)}</button>`).join('')}</div><div class="hint">Vrsta:</div><div class="btns">${Object.entries(OT).map(([k,v])=>`<button class="b pri" data-a="optype" data-x="${k}">${v}</button>`).join('')}</div><div class="btns"><button class="b" data-a="opcancel">Odustani</button></div>`;
   }
-  else if(m==='opf'&&r){const f=U.op.f[U.op.i];if(!U.ask)h+=measBlock(OF[f][0],`${OT[U.op.type]} na zidu ${U.op.wall+1} · korak ${U.op.i+1}/${U.op.f.length}. ${OF[f][1]}`)+'<div class="btns"><button class="b" data-a="opcancel">Odustani</button></div>'}
+  else if(m==='hall'){if(!U.ask)h+=measBlock('Visina stropa','Od poda do stropa. Upisuje se svim prostorijama koje još nemaju visinu'+(obj().rooms.every(q=>q.h)?' (sve je imaju, pa se mijenja svima)':'')+'. Kosi strop upiši posebno u toj prostoriji.')+'<div class="btns"><button class="b" data-a="cancel">Odustani</button></div>'}
+  else if(m==='opf'&&r){
+    const op=U.op,cur=op.f.find(f=>op.vals[f]==null);
+    h+=`<div class="pr">${OT[op.type]} · zid ${op.wall+1}</div><div class="hint">Okini DISTO ili upiši u označenu kućicu pa Enter, kursor ide na sljedeću. Kućicu možeš dodirnuti i promijeniti.</div><form id="opform">${op.f.map(f=>`<label class="opbox${f===cur?' on':''}${op.vals[f]!=null?' ok':''}"><span class="t">${OF[f][0]}</span><input data-opf="${f}" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="0,000" value="${op.vals[f]!=null?f2(op.vals[f],3):''}"><span class="small">${OF[f][1]}</span></label>`).join('')}<div class="btns"><button class="b pri" type="submit">Spremi otvor</button><button class="b" type="button" data-a="opcancel">Odustani</button></div></form>`;
+  }
   else if(m==='newroom'){
     const er=U.edit?rById(U.edit):null;
     h+=`<div class="pr">${er?'Uredi prostoriju':'Nova prostorija'}</div><label>Naziv<input id="rn" value="${esc(er?er.name:'Prostorija '+(o.rooms.length+1))}"></label><div class="chips">${NAMES.map(n=>`<button class="chip" data-a="chip" data-x="${esc(n)}">${esc(n)}</button>`).join('')}</div><label>Kategorija<select id="rk">${Object.entries(KAT).map(([k,v])=>`<option value="${k}"${(er?er.kat:'stambeni')===k?' selected':''}>${v} (k ${f2(S.set.kat[k])})</option>`).join('')}</select></label><div class="btns"><button class="b pri" data-a="rstart">${er?'Spremi':'Počni mjeriti'}</button><button class="b" data-a="cancel">Odustani</button></div>`;
@@ -350,13 +368,13 @@ function panelHTML(){
       if(w!=null&&sr.walls[w]){const ops=sr.ops.filter(q=>q.wall===w);h+=`<h3>Zid ${w+1} · ${f2(sr.walls[w].len)} m</h3>${ops.map(q=>`<div class="small">${OT[q.type]} ${Math.round(q.w*100)}×${Math.round(q.h*100)}${q.par?' · parapet '+Math.round(q.par*100):''} · od kuta ${f2(q.off)} m</div>`).join('')}<div class="btns"><button class="b pri" data-a="rewall">Premjeri zid</button><button class="b" data-a="opw">+ Otvor</button>${ops.length?'<button class="b dng" data-a="delops">Obriši otvore</button>':''}</div>`}
       if(sr.closed)h+=`<div class="btns"><button class="b${sr.walls.some(q=>q.est)?' pri':''}" data-a="verify">${sr.walls.some(q=>q.est)?'Provjeri skicu DISTO-om':'Premjeri sve zidove DISTO-om'}</button></div>`;
       h+=`<div class="btns"><button class="b" data-a="rh">Visina${sr.h?' '+f2(sr.h)+(sr.h2?'–'+f2(sr.h2):''):''}</button>${sr.closed?'':'<button class="b pri" data-a="cont">Nastavi mjeriti</button>'}<button class="b" data-a="rot">Rotiraj 90°</button><button class="b" data-a="redit">Uredi</button><button class="b dng" data-a="rdel">Obriši</button><button class="b" data-a="unsel">Zatvori</button></div><div class="small">Prostoriju povuci prstom da je složiš uz ostale.</div></div>`;
-    }else if(!U.ask)h+=`<div class="pr">Spreman za mjerenje</div><div class="hint">Dodirni zid na skici za izmjenu ili dodavanje otvora.</div><div class="btns"><button class="b pri big" data-a="new">+ Nova prostorija</button><button class="b big" data-a="imp">Iz skice ili tlocrta</button></div>${o.rooms.some(q=>q.walls.some(w=>w.est))?'<div class="ask"><p>Dodirni zid neizmjerene prostorije od kojeg počinješ mjeriti. Mjerenje ide u smjeru kazaljke na satu.</p></div>':''}`;
+    }else if(!U.ask)h+=`<div class="pr">Spreman za mjerenje</div><div class="hint">Dodirni zid na skici za izmjenu ili dodavanje otvora.</div><div class="btns"><button class="b pri big" data-a="new">+ Nova prostorija</button><button class="b big" data-a="imp">Iz skice ili tlocrta</button>${obj().rooms.length?'<button class="b big" data-a="hall">Visina stropa za sve</button><button class="b big" data-a="v3d">Pogledaj 3D</button>':''}</div>${o.rooms.some(q=>q.walls.some(w=>w.est))?'<div class="ask"><p>Dodirni zid neizmjerene prostorije od kojeg počinješ mjeriti. Mjerenje ide u smjeru kazaljke na satu.</p></div>':''}`;
   }
   const t=totals(o);
   h+=`<h3>Prostorije</h3><div class="rl">${o.rooms.map(q=>{const c=calc(q);return `<button class="rr${U.sel&&U.sel.room===q.id?' on':''}" data-a="selr" data-x="${q.id}"><b>${esc(q.name)}</b><span class="num">${c.un?'nije izmjereno':q.closed?f2(c.A)+' m²':'mjeri se'}</span><span class="num">${q.closed&&q.h?f2(c.V)+' m³':''}</span><span class="k">${KAT[q.kat]}${q.ops.length?' · otvora '+q.ops.length:''}</span></button>`}).join('')||'<div class="small">Još nema prostorija.</div>'}</div><div class="tot"><span>Neto površina</span><span class="num">${f2(t.A)} m²</span><span>Korisna površina</span><span class="num">${f2(t.K)} m²</span><span>Volumen</span><span class="num">${f2(t.V)} m³</span></div>`;
   return h;
 }
-const needsInput=()=>!U.ask&&['wall','diag','h','h2','rewall','opf','verify'].includes(U.mode);
+const needsInput=()=>!U.ask&&['wall','diag','h','h2','rewall','opf','verify','hall'].includes(U.mode);
 
 /* ---------- tijek mjerenja ---------- */
 function ask(text,btns,ok){U.ask={text,btns,ok}}
@@ -364,6 +382,7 @@ function parseM(raw){let s=String(raw||'').trim().toLowerCase().replace(',','.')
 function submit(raw,force){
   const v=typeof raw==='number'?raw:parseM(raw),r=room();
   if(v==null){toast('To nije mjera. Okini ponovno.');return}
+  if(U.mode==='hall'){if(!force&&(v<1.8||v>6)){ask(`Visina ${f2(v,3)} m izgleda neobično. Upisati je?`,[['Da, upiši',()=>submit(v,true)],['Ne, ponovi',()=>{}]]);render();return}const rs=obj().rooms,all=rs.every(q=>q.h),t=rs.filter(q=>all||!q.h);t.forEach(q=>{q.h=v;q.h2=null});U.mode='idle';toast(`Visina ${f2(v)} m upisana u ${t.length} prostorij${t.length===1?'u':'a'}`);touch();render();return}
   if(!r)return;
   if(!force&&(v<0.05||v>40)){ask(`Mjera ${f2(v,3)} m izgleda neobično. Upisati je?`,[['Da, upiši',()=>submit(v,true)],['Ne, ponovi',()=>{}]]);render();return}
   const m=U.mode;
@@ -390,7 +409,7 @@ function afterWall(r,v){
 function closeRoom(r){r.closed=true;U.room=r.id;U.mode='h';U.kosi=!!r.h2;U.sel=null}
 function finishRoom(r){
   U.mode='idle';const c=calc(r),nx=obj().rooms.find(q=>q.id!==r.id&&q.walls.some(w=>w.est));
-  const b=[['Nova prostorija',()=>newRoomForm()],['+ Otvor',()=>startOp(r,0,'idle')],['Gotovo',()=>{U.room=null}]];
+  const b=[['Nova prostorija',()=>newRoomForm()],['+ Otvor',()=>startOp(r,0,'idle')],['Pogledaj 3D',()=>{U.room=null;U.view='d3'}],['Gotovo',()=>{U.room=null}]];
   ask(`${r.name}: ${f2(c.A)} m² · ${f2(c.V)} m³${c.err>0.0005?` · odstupanje ${Math.round(c.err*100)} cm`:''} ✓${nx?' Za sljedeću prostoriju dodirni zid od kojeg počinješ.':''}`,b,true);
 }
 function startVerify(r,wi){if(!r)return;U.room=r.id;U.mode='verify';U.sel=null;U.ask=null;const i=r.walls.findIndex(w=>w.est);U.vw=wi!=null?wi:(i<0?0:i)}
@@ -412,6 +431,24 @@ function finishOp(r){
   r.ops.push({id:nid(),wall:op.wall,type:op.type,off:v.off,w:v.w,h:v.h,par:v.par||0});
   toast(`${OT[op.type]} dodan na zid ${op.wall+1}`);back();
 }
+function opFocus(){const op=U.op;if(!op)return;const f=op.f.find(k=>op.vals[k]==null)||op.f[op.f.length-1];const el=document.querySelector(`[data-opf="${f}"]`);if(el)el.focus({preventScroll:true})}
+function opEnter(el){
+  const op=U.op,f=el.dataset.opf,v=parseM(el.value);
+  if(v==null&&f==='off'&&!el.value.trim()){op.vals.off=0;el.value='0,000'}else if(v==null){if(el.value.trim())toast('To nije mjera. Okini ponovno.');return}
+  if(v!=null&&f!=='off'&&v<0.05){toast('Premala mjera, okini ponovno');return}
+  if(v!=null){op.vals[f]=v;el.value=f2(v,3)}el.closest('.opbox').classList.add('ok');touch();
+  const nx=op.f.find(k=>op.vals[k]==null);
+  if(!nx){opSave();return}
+  const n=document.querySelector(`[data-opf="${nx}"]`);if(n)n.focus({preventScroll:true});
+}
+function opSave(){
+  const op=U.op,r=room();if(!op||!r)return;
+  document.querySelectorAll('[data-opf]').forEach(el=>{const v=parseM(el.value);if(v!=null)op.vals[el.dataset.opf]=v;else if(!el.value.trim()&&el.dataset.opf!=='off')delete op.vals[el.dataset.opf]});
+  if(op.vals.off==null)op.vals.off=0;
+  const miss=op.f.filter(k=>op.vals[k]==null);
+  if(miss.length){toast('Nedostaje: '+miss.map(k=>OF[k][0].toLowerCase()).join(', '));render();return}
+  finishOp(r);touch();render();
+}
 function act(a,x){
   const o=obj(),r=room(),sr=U.sel&&rById(U.sel.room);
   switch(a){
@@ -427,6 +464,8 @@ function act(a,x){
         o.rooms.push(nr);U.room=nr.id;U.mode='wall';U.turn='R'}
       touch();break}
     case 'cancel':U.mode='idle';U.edit=null;break;
+    case 'hall':U.mode='hall';U.sel=null;break;
+    case 'v3d':U.view='d3';break;
     case 'undo':if(r&&r.walls.length){r.walls.pop();r.ops=r.ops.filter(q=>q.wall<r.walls.length);U.turn='R';touch()}break;
     case 'op':if(r)startOp(r,r.walls.length-1);break;
     case 'vop':if(r)startOp(r,U.vw,'verify');break;
@@ -456,6 +495,91 @@ function act(a,x){
   render();
 }
 
+
+/* ---------- 3D prikaz ---------- */
+const D3={r:null,sc:null,cam:null,grp:null,th:-0.9,ph:0.95,dist:12,tg:[0,0,0],ceil:false,ok:false,pts:new Map(),pinch:0};
+async function render3D(){
+  const w=$('#d3w');
+  if(!window.THREE){$('#d3i').textContent='Učitavam 3D…';try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')}catch(e){$('#d3i').textContent='3D se nije učitao. Provjeri internet.';return}}
+  if(U.view!=='d3')return;
+  const T=window.THREE;
+  if(!D3.r){
+    D3.r=new T.WebGLRenderer({antialias:true});D3.r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));w.appendChild(D3.r.domElement);
+    D3.sc=new T.Scene();D3.cam=new T.PerspectiveCamera(45,1,0.05,500);
+    D3.sc.add(new T.HemisphereLight(0xffffff,0x8899aa,0.85));const dl=new T.DirectionalLight(0xffffff,0.55);dl.position.set(8,14,6);D3.sc.add(dl);
+    new ResizeObserver(()=>d3Size()).observe(w);d3Events(w);
+  }
+  d3Build();d3Size();
+}
+function d3Size(){const w=$('#d3w');if(!D3.r||!w.clientWidth)return;D3.r.setSize(w.clientWidth,w.clientHeight);D3.cam.aspect=w.clientWidth/w.clientHeight;D3.cam.updateProjectionMatrix();d3Draw()}
+function d3Draw(){if(!D3.r)return;const c=D3.cam,t=D3.tg,d=D3.dist;c.position.set(t[0]+d*Math.sin(D3.ph)*Math.cos(D3.th),t[1]+d*Math.cos(D3.ph),t[2]+d*Math.sin(D3.ph)*Math.sin(D3.th));c.lookAt(t[0],t[1],t[2]);D3.r.render(D3.sc,c)}
+function d3Label(T,txt,sub){
+  const cv=document.createElement('canvas'),k=4;cv.width=256*k;cv.height=80*k;const x=cv.getContext('2d');x.scale(k,k);
+  x.fillStyle='rgba(255,255,255,0.88)';x.beginPath();x.roundRect?x.roundRect(4,4,248,72,12):x.rect(4,4,248,72);x.fill();
+  x.fillStyle='#0f2f4f';x.textAlign='center';x.font='600 28px Barlow, Arial, sans-serif';x.fillText(txt.slice(0,18),128,36);x.fillStyle='#4f6b82';x.font='22px Barlow, Arial, sans-serif';x.fillText(sub,128,64);
+  const tx=new T.CanvasTexture(cv);const sp=new T.Sprite(new T.SpriteMaterial({map:tx,depthTest:false}));sp.scale.set(1.6,0.5,1);sp.renderOrder=10;return sp;
+}
+function d3Build(){
+  const T=window.THREE,o=obj();
+  if(D3.grp){D3.sc.remove(D3.grp);D3.grp.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material){if(m.material.map)m.material.map.dispose();m.material.dispose()}})}
+  const G=new T.Group();D3.grp=G;D3.sc.add(G);
+  const dark=getComputedStyle(document.documentElement).getPropertyValue('color-scheme').trim()==='dark';
+  D3.sc.background=new T.Color(dark?0x0b1822:0xf7fbfc);
+  const wallM=new T.MeshLambertMaterial({color:0xf3f1ec}),wallE=new T.MeshLambertMaterial({color:0xd9e3ea,transparent:true,opacity:0.7});
+  const glass=new T.MeshLambertMaterial({color:0x8fd3ff,transparent:true,opacity:0.35,side:T.DoubleSide});
+  const doorM=new T.MeshLambertMaterial({color:0xb08455});
+  const FL=[0xcfe6f0,0xe8dcc6,0xd8ead2,0xeedada,0xdcdcf0,0xf0ead0];
+  const TH=0.1,DEF=2.6;let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9,noH=[],A=0,V=0,nR=0;
+  o.rooms.forEach((r,ri)=>{
+    const g=geo(r);if(g.P.length<2)return;nR++;
+    const H=r.h?Math.max(r.h,r.h2||0):DEF;if(!r.h)noH.push(r.name);
+    const c=calc(r);A+=c.A;V+=c.V;
+    g.P.forEach(p=>{mnx=Math.min(mnx,p[0]);mxx=Math.max(mxx,p[0]);mny=Math.min(mny,p[1]);mxy=Math.max(mxy,p[1])});
+    const box=(a,u,t0,t1,y0,y1,m,th=TH)=>{if(t1-t0<0.005||y1-y0<0.005)return;const L=t1-t0,cx=a[0]+u[0]*(t0+L/2),cz=a[1]+u[1]*(t0+L/2);const me=new T.Mesh(new T.BoxGeometry(L,y1-y0,th),m);me.position.set(cx,(y0+y1)/2,cz);me.rotation.y=-Math.atan2(u[1],u[0]);G.add(me)};
+    for(let i=0;i<r.walls.length;i++){
+      const a=g.P[i],b=g.P[i+1];if(!a||!b)continue;
+      const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<0.01)continue;const u=[(b[0]-a[0])/len,(b[1]-a[1])/len];
+      const m=r.walls[i].est?wallE:wallM;const sk=r.walls[i].est?1:(len/(r.walls[i].len||len));
+      const ops=r.ops.filter(q=>q.wall===i).map(q=>({...q,off:q.off*sk,w:q.w*sk})).sort((x,y)=>x.off-y.off);
+      let cur=0;
+      for(const q of ops){
+        const s0=Math.max(cur,Math.min(len,q.off)),s1=Math.min(len,q.off+q.w);
+        box(a,u,cur,s0,0,H,m);
+        const top=Math.min(H,q.h||2.05),bot=q.type==='prozor'?Math.min(top,q.par||0):0;
+        box(a,u,s0,s1,top,H,m);if(bot>0)box(a,u,s0,s1,0,bot,m);
+        if(q.type==='prozor'||q.type==='balkonska')box(a,u,s0,s1,bot,top,glass,0.02);
+        if(q.type==='vrata'){const L=s1-s0,dd=new T.Mesh(new T.BoxGeometry(L,top,0.04),doorM),ang=-Math.atan2(u[1],u[0]);dd.geometry.translate(L/2,top/2,0);dd.position.set(a[0]+u[0]*s0,0,a[1]+u[1]*s0);dd.rotation.y=ang+0.6;G.add(dd)}
+        cur=Math.max(cur,s1);
+      }
+      box(a,u,cur,len,0,H,m);
+    }
+    if(g.poly&&g.poly.length>=3){
+      const sh=new T.Shape(g.poly.map(p=>new T.Vector2(p[0],p[1])));
+      const fl=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshLambertMaterial({color:FL[ri%FL.length],side:T.DoubleSide}));fl.rotation.x=Math.PI/2;G.add(fl);
+      if(D3.ceil){const ce=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.45,side:T.DoubleSide}));ce.rotation.x=Math.PI/2;ce.position.y=H;G.add(ce)}
+      const cc=centroid(g.poly),lb=d3Label(T,r.name,c.un?'nije izmjereno':`${f2(c.A)} m² · h ${f2(r.h||DEF)}`);lb.position.set(cc[0],0.25,cc[1]);G.add(lb);
+    }
+  });
+  if(!nR){$('#d3i').textContent='Još nema prostorija za 3D.';d3Draw();return}
+  D3.tg=[(mnx+mxx)/2,0.6,(mny+mxy)/2];const span=Math.max(mxx-mnx,mxy-mny,3);
+  if(!D3.ok){D3.dist=span*1.6;D3.ok=true}
+  $('#d3i').innerHTML=`<b>${esc(o.naziv||'Objekt')}</b> · ${nR} prostorija · ${f2(A)} m² · ${f2(V)} m³${noH.length?`<br><span style="color:var(--red)">Bez izmjerene visine (crtano ${f2(DEF)} m): ${noH.map(esc).join(', ')}</span>`:''}<br><span class="small">Povuci prstom za okretanje, dva prsta za zum.</span>`;
+  $('#d3c').textContent='Strop: '+(D3.ceil?'da':'ne');
+  d3Draw();
+}
+function d3Events(w){
+  w.addEventListener('pointerdown',e=>{D3.pts.set(e.pointerId,[e.clientX,e.clientY]);try{w.setPointerCapture(e.pointerId)}catch(_){}});
+  w.addEventListener('pointermove',e=>{const p=D3.pts.get(e.pointerId);if(!p)return;
+    if(D3.pts.size===1){D3.th+=(e.clientX-p[0])*0.008;D3.ph=Math.max(0.08,Math.min(1.5,D3.ph-(e.clientY-p[1])*0.008))}
+    D3.pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(D3.pts.size===2){const [a,b]=[...D3.pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(D3.pinch)D3.dist=Math.max(1.5,Math.min(150,D3.dist*D3.pinch/d));D3.pinch=d}
+    d3Draw()});
+  const up=e=>{D3.pts.delete(e.pointerId);if(D3.pts.size<2)D3.pinch=0};w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);
+  w.addEventListener('wheel',e=>{e.preventDefault();D3.dist=Math.max(1.5,Math.min(150,D3.dist*(e.deltaY>0?1.1:0.9)));d3Draw()},{passive:false});
+  $('#d3top').onclick=()=>{D3.ph=0.08;D3.th=-Math.PI/2;d3Draw()};
+  $('#d3iso').onclick=()=>{D3.ph=0.95;D3.th=-0.9;d3Draw()};
+  $('#d3c').onclick=()=>{D3.ceil=!D3.ceil;d3Build()};
+}
 /* ---------- obračun, objekti, postavke ---------- */
 function rowsFor(o){return o.rooms.map(r=>({r,c:calc(r)}))}
 function renderTab(){
@@ -761,15 +885,17 @@ function st(m){$('#st').textContent=m}
 function render(){
   const o=obj();$('#on').textContent=(o.naziv||'Bez naziva')+(o.adresa?' · '+o.adresa:'');
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===U.view));
-  ['skica','tab','obj','set'].forEach(v=>$('#v-'+v).hidden=U.view!==v);
-  if(U.view==='skica'){$('#fab').hidden=U.mode!=='idle'||!!U.ask;$('#panel').innerHTML=panelHTML();drawPlan();if(needsInput()){const m=$('#m');if(m)m.focus({preventScroll:true})}}
-  else if(U.view==='tab')renderTab();else if(U.view==='obj')renderObj();else renderSet();
+  ['skica','d3','tab','obj','set'].forEach(v=>$('#v-'+v).hidden=U.view!==v);
+  if(U.view==='skica'){$('#fab').hidden=U.mode!=='idle'||!!U.ask;$('#panel').innerHTML=panelHTML();drawPlan();if(U.mode==='opf'&&!U.ask){opFocus()}else if(needsInput()){const m=$('#m');if(m)m.focus({preventScroll:true})}}
+  else if(U.view==='d3')render3D();else if(U.view==='tab')renderTab();else if(U.view==='obj')renderObj();else renderSet();
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;U.view=b.dataset.v;U.del=null;render()});
 $('#panel').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){e.preventDefault();act(b.dataset.a,b.dataset.x)}});
-$('#panel').addEventListener('submit',e=>{e.preventDefault();const m=$('#m');if(m)submit(m.value)});
+$('#panel').addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='opform'){opSave();return}const m=$('#m');if(m)submit(m.value)});
 $('#panel').addEventListener('input',e=>{if(e.target.id==='m'){const b=document.getElementById('actbox');if(b)b.textContent=e.target.value||'?'}});
-$('#panel').addEventListener('keydown',e=>{if(e.target.id==='m'&&e.key==='Tab'){e.preventDefault();submit(e.target.value)}});
+$('#panel').addEventListener('keydown',e=>{if(e.target.id==='m'&&e.key==='Tab'){e.preventDefault();submit(e.target.value)}
+  if(e.target.dataset&&e.target.dataset.opf&&(e.key==='Enter'||e.key==='Tab')){e.preventDefault();opEnter(e.target)}});
+$('#panel').addEventListener('focusin',e=>{const f=e.target.dataset&&e.target.dataset.opf;if(!f)return;document.querySelectorAll('.opbox').forEach(b=>b.classList.toggle('on',b.contains(e.target)))});
 $('#v-obj').addEventListener('change',e=>{const k=e.target.dataset.of;if(k){obj()[k]=e.target.value;touch();$('#on').textContent=(obj().naziv||'')+(obj().adresa?' · '+obj().adresa:'')}});
 $('#v-obj').addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b)return;const a=b.dataset.o,x=b.dataset.x;
   if(a==='new'){const n={id:nid(),naziv:'Novi objekt',adresa:'',kc:'',predmet:'',datum:today(),napomena:'',rooms:[]};S.objekti.unshift(n);S.cur=n.id;Object.assign(U,{mode:'idle',room:null,sel:null,ask:null});touch();toast('Novi objekt otvoren, upiši podatke')}
